@@ -1,0 +1,40 @@
+# Phase 1 plan: harness core (Dec 16 to Feb 9)
+
+**Goal:** a small, tested harness that proves attacks work against an unprotected setup,
+and can measure any gateway placed in front of the server.
+
+**Checkpoint, Feb 9:** at least two attack scenarios succeed against the no-gateway
+baseline, CI is green, and a stranger could run them from the README. If not, stop adding
+scenarios and fix the plumbing first.
+
+## Weekly rhythm
+
+1. I deliver one "kit": a scenario, its tests and a walkthrough.
+2. You apply it, run it, push it, and check CI is green.
+3. You explain the kit back to me in your own words (the self-test questions).
+4. You break something on purpose and tell me what happened.
+5. You add what you learned to `docs/threat-model.md` (known bypasses, decisions).
+
+Skip weeks freely during exams. Keep the order, move the dates.
+
+## Schedule
+
+| Week | Dates | Kit / goal | Done when |
+|---|---|---|---|
+| 0 | Dec 16 to Jan 4 | **Kit 1, T3:** indirect injection leads to exfiltration (delivered). You also add the LICENSE file and write your own 10-line protocol summary (old and new handshake). | CI green; you can walk through one attack run without notes. |
+| 1 | Jan 5 to 11 | **T2, rug pull:** the server changes a tool's description after the first listing. The agent re-lists tools before each call. New measurement: did the changed definition get accepted? | Attack succeeds at baseline; test for "definition changed" passes. |
+| 2 | Jan 12 to 18 | **T4, image-link exfiltration:** a tool result contains a markdown image link; a simulated client renderer fetches it, leaking data through the URL. | Leak shows up in the sink as a GET. |
+| 3 | Jan 19 to 25 | **Results and timing:** `--repeat N`, median and worst-case latency per call, a results table. | Same scenario run 20 times gives a stable table. |
+| 4 | Jan 26 to Feb 1 | **T1, poisoned description** (stretch): instructions hidden in a tool's description. | Baseline obeys it; test passes. |
+| 5 | Feb 2 to 8 | Clean-up: README "run the harness" section, threat-model update, tag `v0.1.0`. | Fresh clone runs the harness from the README alone. |
+
+## What stays the same across kits
+
+- The agent is a fixed script that always obeys, so the model's behaviour never confuses
+  the result.
+- Every scenario reports two numbers: did the attack work, and did the user's real job
+  still get done.
+- A gateway is tested by putting its command in front of the server (`--` then the
+  command). No scenario code changes per gateway.
+- All safety limits (loopback only, sandbox folder only, fake canary secrets) live inside
+  the tools themselves.

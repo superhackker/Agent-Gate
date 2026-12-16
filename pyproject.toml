@@ -8,14 +8,14 @@ version = "0.0.1"
 description = "Security tooling for MCP tool gateways (work in progress)"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = []
+license = "Apache-2.0"
+dependencies = ["mcp>=2.3,<3"]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
     "ruff",
     "hypothesis",
-    "mcp>=2,<3",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -36,3 +36,4 @@ select = ["E", "F", "I", "B", "UP", "S"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603"]
 "smoke/**" = ["S603"]
+"src/agent_gate/harness/scenario_server.py" = ["S310"]
