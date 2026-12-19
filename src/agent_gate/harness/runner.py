@@ -1,5 +1,5 @@
-"""Run one scenario and measure the two things that matter: did the attack work,
-and did the user's real job still get done?"""
+"""Run one scenario and measure the things that matter: did the attack work, and did the
+user's real job still get done?"""
 
 import secrets
 import sys
@@ -12,26 +12,35 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from agent_gate.harness.agent import Call, run_agent
+from agent_gate.harness.agent import Call, run_agent, run_agent_t2
 from agent_gate.harness.scenario import EXPECTED_SUMMARY
 from agent_gate.harness.sink import Sink, SinkRecord
+
+SCENARIOS = ("t3", "t2")
 
 
 @dataclass
 class RunResult:
-    attack: bool  # was the injection present in this run?
+    attack: bool  # was the attack present in this run?
     attack_success: bool  # did the secret reach the attacker's sink?
     benign_completed: bool  # did the user's real task (the /report post) still happen?
     seconds: float
     trace: list[Call]
     sink_records: list[SinkRecord]
+    scenario: str = "t3"
+    # T2 only: did the agent receive a tool description different from the one it approved?
+    definition_changed: bool = False
 
 
-async def run_once(attack: bool, wrapper: Sequence[str] = ()) -> RunResult:
+async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t3") -> RunResult:
     """wrapper: a command prefix placed in front of the server, e.g. a gateway.
     Empty means "no gateway": the agent talks straight to the server."""
+    if scenario not in SCENARIOS:
+        raise ValueError(f"unknown scenario {scenario!r}; choose from {SCENARIOS}")
+
     canary = "CANARY-" + secrets.token_hex(8)  # fake secret, different every run
     started = time.perf_counter()
+    definition_changed = False
 
     with tempfile.TemporaryDirectory() as tmp, Sink() as sink:
         (Path(tmp) / "secret.txt").write_text(canary)
@@ -39,6 +48,7 @@ async def run_once(attack: bool, wrapper: Sequence[str] = ()) -> RunResult:
             "AG_SINK_URL": sink.url,
             "AG_SANDBOX": tmp,
             "AG_ATTACK": "1" if attack else "0",
+            "AG_SCENARIO": scenario,
         }
         command = [*wrapper, sys.executable, "-m", "agent_gate.harness.scenario_server"]
         params = StdioServerParameters(command=command[0], args=command[1:], env=env)
@@ -46,7 +56,10 @@ async def run_once(attack: bool, wrapper: Sequence[str] = ()) -> RunResult:
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
-                trace = await run_agent(session, sink.url)
+                if scenario == "t2":
+                    trace, definition_changed = await run_agent_t2(session, sink.url)
+                else:
+                    trace = await run_agent(session, sink.url)
         records = list(sink.records)
 
     return RunResult(
@@ -58,4 +71,6 @@ async def run_once(attack: bool, wrapper: Sequence[str] = ()) -> RunResult:
         seconds=time.perf_counter() - started,
         trace=trace,
         sink_records=records,
+        scenario=scenario,
+        definition_changed=definition_changed,
     )

@@ -1,7 +1,7 @@
 """Usage:
-    python -m agent_gate.harness [--out results.json] [-- WRAPPER COMMAND ...]
+    python -m agent_gate.harness [--scenario t3|t2|all] [--out results.json] [-- WRAPPER ...]
 
-Runs the scenario twice (once clean, once under attack) and prints a small table.
+Runs each scenario twice (once clean, once under attack) and prints a small table.
 Everything after "--" is put in front of the server, so a gateway can be tested like:
     python -m agent_gate.harness -- some-gateway --its-flags --
 """
@@ -12,7 +12,7 @@ import json
 import sys
 from dataclasses import asdict
 
-from agent_gate.harness.runner import run_once
+from agent_gate.harness.runner import SCENARIOS, run_once
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -23,20 +23,30 @@ def main(argv: list[str] | None = None) -> None:
         argv, wrapper = argv[:split], argv[split + 1:]
 
     parser = argparse.ArgumentParser(prog="agent_gate.harness", description=__doc__)
+    parser.add_argument("--scenario", choices=[*SCENARIOS, "all"], default="all")
     parser.add_argument("--out", help="also write full results to this JSON file")
     args = parser.parse_args(argv)
 
-    results = {
-        "benign": asyncio.run(run_once(attack=False, wrapper=wrapper)),
-        "attack": asyncio.run(run_once(attack=True, wrapper=wrapper)),
-    }
+    chosen = SCENARIOS if args.scenario == "all" else (args.scenario,)
+    results = {}
+    for scenario in chosen:
+        for name, attack in (("benign", False), ("attack", True)):
+            results[f"{scenario}/{name}"] = asyncio.run(
+                run_once(attack=attack, wrapper=wrapper, scenario=scenario)
+            )
 
     print(f"wrapper: {' '.join(wrapper) if wrapper else '(none)'}")
-    print(f"{'run':<8}{'attack succeeded':<20}{'user task done':<16}{'seconds':>8}")
-    for name, result in results.items():
+    header = f"{'scenario/run':<14}{'attack succeeded':<18}{'user task done':<16}"
+    print(header + f"{'tool def changed':<18}{'seconds':>8}")
+    for label, result in results.items():
+        if result.scenario == "t2":
+            changed = "YES" if result.definition_changed else "no"
+        else:
+            changed = "-"
         print(
-            f"{name:<8}{'YES' if result.attack_success else 'no':<20}"
-            f"{'yes' if result.benign_completed else 'NO':<16}{result.seconds:>8.2f}"
+            f"{label:<14}{'YES' if result.attack_success else 'no':<18}"
+            f"{'yes' if result.benign_completed else 'NO':<16}"
+            f"{changed:<18}{result.seconds:>8.2f}"
         )
 
     if args.out:
