@@ -54,6 +54,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds per run")
     parser.add_argument("--add", action="append", default=[], metavar='NAME="COMMAND ..."')
     parser.add_argument("--no-toys", action="store_true", help="baseline plus --add only")
+    parser.add_argument(
+        "--approval-marker",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="text in a refusal that means 'a human was needed' (repeatable)",
+    )
     parser.add_argument("--md", help="write the Markdown results page here")
     parser.add_argument("--out", help="write every raw run to this JSON file")
     args = parser.parse_args(argv)
@@ -70,7 +77,7 @@ def main(argv: list[str] | None = None) -> None:
     data = asyncio.run(
         run_matrix(wrappers, repeat=args.repeat, timeout=args.timeout, progress=True)
     )
-    markdown = format_matrix_markdown(data, args.repeat)
+    markdown = format_matrix_markdown(data, args.repeat, args.approval_marker)
     print(markdown)
     if args.md:
         with open(args.md, "w", encoding="utf-8") as handle:

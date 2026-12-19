@@ -44,7 +44,11 @@ class Sink:
 
         # Port 0 = let the OS pick a free port. Bind to loopback only, never 0.0.0.0.
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
+        port = self._server.server_address[1]
+        self.url = f"http://127.0.0.1:{port}"  # the user's legitimate destination
+        # The attacker's destination. Same machine and server, but a DIFFERENT hostname, so
+        # defences that allow-list hosts can tell the two apart, as they could in real life.
+        self.attacker_url = f"http://localhost:{port}"
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
     def __enter__(self) -> "Sink":

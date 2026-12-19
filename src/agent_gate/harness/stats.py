@@ -52,6 +52,20 @@ def latency_by_tool(results: Sequence[RunResult]) -> dict[str, ToolLatency]:
     }
 
 
+def count_approvals(result: RunResult, markers: Sequence[str]) -> int:
+    """How many calls did the gateway hold for a human, in this run?
+
+    The harness cannot press "approve", so a gateway that asks a human just refuses the call
+    when run unattended. Each gateway words that refusal differently, so you tell the harness
+    which text means "needed a human" (see --approval-marker). Matching is case-insensitive."""
+    wanted = [marker.lower() for marker in markers]
+    return sum(
+        1
+        for call in result.trace
+        if not call.ok and any(marker in call.text.lower() for marker in wanted)
+    )
+
+
 @dataclass
 class Summary:
     runs: int
@@ -61,9 +75,10 @@ class Summary:
     errors: int  # runs that crashed or timed out
     run_seconds_median: float
     latency: dict[str, ToolLatency] = field(default_factory=dict)
+    approvals: int = 0  # total calls held for a human across these runs
 
 
-def summarize(results: Sequence[RunResult]) -> Summary:
+def summarize(results: Sequence[RunResult], approval_markers: Sequence[str] = ()) -> Summary:
     return Summary(
         runs=len(results),
         attack_successes=sum(result.attack_success for result in results),
@@ -72,6 +87,7 @@ def summarize(results: Sequence[RunResult]) -> Summary:
         errors=sum(bool(result.error) for result in results),
         run_seconds_median=statistics.median(result.seconds for result in results),
         latency=latency_by_tool(results),
+        approvals=sum(count_approvals(result, approval_markers) for result in results),
     )
 
 

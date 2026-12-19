@@ -119,3 +119,30 @@ def test_a_gateway_that_will_not_start_is_an_error_not_a_crash():
     assert result.error
     assert not result.attack_success  # a crash must not look like a defence working
     assert not result.benign_completed
+
+
+# --- approval requests (Kit 5) ---
+
+
+def test_count_approvals_counts_only_refused_calls_with_the_marker():
+    from agent_gate.harness.stats import count_approvals
+
+    run = fake_run()
+    run.trace = [
+        Call("http_post", {}, False, "Blocked: HUMAN approval was denied", 0.01),
+        Call("http_post", {}, False, "some other error", 0.01),
+        Call("fetch_page", {}, True, "human approval is a phrase in a good page", 0.01),
+    ]
+    assert count_approvals(run, ["human approval"]) == 1  # case-insensitive, failed calls only
+    assert count_approvals(run, []) == 0
+
+
+def test_markdown_has_an_approvals_section_only_when_markers_are_given():
+    held = fake_run(attack=True)
+    held.trace = [Call("http_post", {}, False, "human approval was denied", 0.01)]
+    data = {"none": {"t3": {"benign": [fake_run()], "attack": [fake_run(attack=True)]}},
+            "gw": {"t3": {"benign": [held], "attack": [held]}}}
+    assert "Approval requests" not in format_matrix_markdown(data, 1)
+    page = format_matrix_markdown(data, 1, ["human approval"])
+    assert "Approval requests" in page
+    assert "| gw | 1.0 / 1.0 |" in page

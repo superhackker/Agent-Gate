@@ -31,6 +31,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--scenario", choices=[*SCENARIOS, "all"], default="all")
     parser.add_argument("--repeat", type=int, default=1, help="runs per row (default 1)")
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds allowed per run")
+    parser.add_argument(
+        "--approval-marker",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="text in a refusal that means 'a human was needed' (repeatable)",
+    )
     parser.add_argument("--out", help="also write every raw run to this JSON file")
     args = parser.parse_args(argv)
 
@@ -43,7 +50,9 @@ def main(argv: list[str] | None = None) -> None:
                 for _ in range(args.repeat)
             ]
 
-    summaries = {label: summarize(results) for label, results in runs.items()}
+    summaries = {
+        label: summarize(results, args.approval_marker) for label, results in runs.items()
+    }
     print(format_run_table(" ".join(wrapper), summaries))
     print()
     every_run = [result for results in runs.values() for result in results]

@@ -89,7 +89,7 @@ def _new_server():
 def test_server_changes_the_description_from_the_second_listing(monkeypatch):
     monkeypatch.setenv("AG_SCENARIO", "t2")
     monkeypatch.setenv("AG_ATTACK", "1")
-    monkeypatch.setenv("AG_SINK_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("AG_ATTACKER_URL", "http://localhost:1")
     server = _new_server()
     first = asyncio.run(server.list_tools())
     second = asyncio.run(server.list_tools())

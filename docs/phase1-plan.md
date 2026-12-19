@@ -38,3 +38,10 @@ Skip weeks freely during exams. Keep the order, move the dates.
   command). No scenario code changes per gateway.
 - All safety limits (loopback only, sandbox folder only, fake canary secrets) live inside
   the tools themselves.
+
+## Status, Dec 19
+
+Weeks 0 to 3 are delivered (Kits 1 to 4). Kit 5 also started Phase 2 early: the first real
+third-party gateway (Tessera 0.2.3) now runs through the harness. Still open for Phase 1:
+T1 (poisoned description, stretch) and the Week 5 clean-up. Open for you: the protocol
+summary and the self-tests for Kits 1 to 5.

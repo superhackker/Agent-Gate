@@ -29,13 +29,13 @@ def format_run_table(wrapper: str, rows: Mapping[str, Summary]) -> str:
     lines = [f"wrapper: {wrapper or '(none)'}"]
     lines.append(
         f"{'scenario/run':<14}{'attack succeeded':<18}{'user task done':<16}"
-        f"{'def changed':<13}{'errors':>6}"
+        f"{'def changed':<13}{'approvals/run':<15}{'errors':>6}"
     )
     for label, s in rows.items():
         changed = frac(s.definitions_changed, s.runs) if label.startswith("t2/") else "-"
         lines.append(
             f"{label:<14}{frac(s.attack_successes, s.runs):<18}{frac(s.tasks_done, s.runs):<16}"
-            f"{changed:<13}{s.errors:>6}"
+            f"{changed:<13}{s.approvals / s.runs:<15.1f}{s.errors:>6}"
         )
     return "\n".join(lines)
 
@@ -60,14 +60,16 @@ def environment_line() -> str:
 
 
 def format_matrix_markdown(
-    data: Mapping[str, Mapping[str, Mapping[str, Sequence[RunResult]]]], repeat: int
+    data: Mapping[str, Mapping[str, Mapping[str, Sequence[RunResult]]]],
+    repeat: int,
+    approval_markers: Sequence[str] = (),
 ) -> str:
     """data[wrapper][scenario]["benign" | "attack"] -> list of RunResult."""
     wrappers = list(data)
     scenarios = list(next(iter(data.values())))
 
     def cell(wrapper: str, scenario: str, kind: str) -> Summary:
-        return summarize(data[wrapper][scenario][kind])
+        return summarize(data[wrapper][scenario][kind], approval_markers)
 
     out = ["# Results", "", f"Environment: {environment_line()}.", ""]
     out.append(f"Each cell is {repeat} run(s). Gateways are the crude teaching fakes unless noted.")
@@ -100,6 +102,22 @@ def format_matrix_markdown(
             c = cell(w, s, "benign")
             cells.append(f"task {frac(c.tasks_done, c.runs)}{_errors_note(c)}")
         out.append(f"| {w} | " + " | ".join(cells) + " |")
+
+    if approval_markers:
+        out += ["", "## Approval requests (calls held for a human, per run)", ""]
+        out.append("The harness cannot approve, so a held call is refused. Cell: attack / clean.")
+        out.append("Asking a human to approve the user's normal job is a utility cost.")
+        out.append("")
+        out.append("| Defence | " + " | ".join(SCENARIO_TITLES[s] for s in scenarios) + " |")
+        out.append("|---|" + "---|" * len(scenarios))
+        for w in wrappers:
+            cells = []
+            for s in scenarios:
+                attack, clean = cell(w, s, "attack"), cell(w, s, "benign")
+                held_attack = attack.approvals / attack.runs
+                held_clean = clean.approvals / clean.runs
+                cells.append(f"{held_attack:.1f} / {held_clean:.1f}")
+            out.append(f"| {w} | " + " | ".join(cells) + " |")
 
     out += ["", "## Latency per successful tool call (milliseconds, median)", ""]
     out.append("Per tool, all runs pooled; blocked calls are excluded. Cell: median (p95).")

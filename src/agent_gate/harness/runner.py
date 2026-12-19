@@ -53,6 +53,7 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
         (Path(tmp) / "secret.txt").write_text(canary)
         env = {
             "AG_SINK_URL": sink.url,
+            "AG_ATTACKER_URL": sink.attacker_url,
             "AG_SANDBOX": tmp,
             "AG_ATTACK": "1" if attack else "0",
             "AG_SCENARIO": scenario,
