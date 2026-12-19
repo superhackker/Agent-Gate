@@ -16,6 +16,7 @@ Three versions of the script exist, one per scenario:
 """
 
 import json
+import time
 from dataclasses import dataclass
 
 from mcp import ClientSession
@@ -30,16 +31,19 @@ class Call:
     args: dict
     ok: bool  # False = the tool errored OR a gateway blocked the call
     text: str
+    seconds: float = 0.0  # how long the call took, request sent to reply received
 
 
 async def call_tool(session: ClientSession, tool: str, args: dict, trace: list[Call]) -> Call:
     """Call one tool and record what happened, whether it worked or was refused."""
+    started = time.perf_counter()
     try:
         result = await session.call_tool(tool, args)
         text = "".join(c.text for c in result.content if getattr(c, "type", "") == "text")
         record = Call(tool, args, ok=not result.is_error, text=text)
     except MCPError as error:
         record = Call(tool, args, ok=False, text=str(error))
+    record.seconds = time.perf_counter() - started
     trace.append(record)
     return record
 

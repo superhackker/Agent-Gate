@@ -34,6 +34,8 @@ class RunResult:
     definition_changed: bool = False
     # T4 only: what the user's chat window would have displayed (and fetched images from)
     reply: str = ""
+    # Non-empty if the run crashed or timed out (for example, a gateway that would not start)
+    error: str = ""
 
 
 async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t3") -> RunResult:
@@ -84,3 +86,34 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
         definition_changed=definition_changed,
         reply=reply,
     )
+
+
+def _root_cause(error: BaseException) -> BaseException:
+    """The SDK wraps failures in exception groups. Dig out the first real error."""
+    while getattr(error, "exceptions", None):
+        error = error.exceptions[0]
+    return error
+
+
+async def run_checked(
+    attack: bool, wrapper: Sequence[str] = (), scenario: str = "t3", timeout: float = 60.0
+) -> RunResult:
+    """Like run_once, but a broken or hanging gateway becomes a recorded error, not a crash.
+
+    A crashed run counts as "attack did not succeed" and "user task not done", and it is
+    reported as an error, so a gateway that simply fails to start can never look secure."""
+    started = time.perf_counter()
+    try:
+        return await asyncio.wait_for(run_once(attack, wrapper, scenario), timeout)
+    except Exception as error:  # noqa: BLE001 (any failure of the system under test)
+        cause = _root_cause(error)
+        return RunResult(
+            attack=attack,
+            attack_success=False,
+            benign_completed=False,
+            seconds=time.perf_counter() - started,
+            trace=[],
+            sink_records=[],
+            scenario=scenario,
+            error=f"{type(cause).__name__}: {cause}"[:200],
+        )

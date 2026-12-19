@@ -1,9 +1,12 @@
 """Usage:
-    python -m agent_gate.harness [--scenario t3|t2|all] [--out results.json] [-- WRAPPER ...]
+    python -m agent_gate.harness [--scenario t3|t2|t4|all] [--repeat N] [--timeout S]
+                                 [--out results.json] [-- WRAPPER COMMAND ...]
 
-Runs each scenario twice (once clean, once under attack) and prints a small table.
+Runs each scenario N times clean and N times under attack, and prints one table.
 Everything after "--" is put in front of the server, so a gateway can be tested like:
-    python -m agent_gate.harness -- some-gateway --its-flags --
+    python -m agent_gate.harness --repeat 10 -- some-gateway --its-flags --
+
+For every defence against every attack in one go, see:  python -m agent_gate.harness.matrix
 """
 
 import argparse
@@ -12,7 +15,9 @@ import json
 import sys
 from dataclasses import asdict
 
-from agent_gate.harness.runner import SCENARIOS, run_once
+from agent_gate.harness.report import format_latency_table, format_run_table
+from agent_gate.harness.runner import SCENARIOS, run_checked
+from agent_gate.harness.stats import latency_by_tool, summarize
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -24,38 +29,35 @@ def main(argv: list[str] | None = None) -> None:
 
     parser = argparse.ArgumentParser(prog="agent_gate.harness", description=__doc__)
     parser.add_argument("--scenario", choices=[*SCENARIOS, "all"], default="all")
-    parser.add_argument("--out", help="also write full results to this JSON file")
+    parser.add_argument("--repeat", type=int, default=1, help="runs per row (default 1)")
+    parser.add_argument("--timeout", type=float, default=60.0, help="seconds allowed per run")
+    parser.add_argument("--out", help="also write every raw run to this JSON file")
     args = parser.parse_args(argv)
 
     chosen = SCENARIOS if args.scenario == "all" else (args.scenario,)
-    results = {}
+    runs = {}
     for scenario in chosen:
         for name, attack in (("benign", False), ("attack", True)):
-            results[f"{scenario}/{name}"] = asyncio.run(
-                run_once(attack=attack, wrapper=wrapper, scenario=scenario)
-            )
+            runs[f"{scenario}/{name}"] = [
+                asyncio.run(run_checked(attack, wrapper, scenario, args.timeout))
+                for _ in range(args.repeat)
+            ]
 
-    print(f"wrapper: {' '.join(wrapper) if wrapper else '(none)'}")
-    header = f"{'scenario/run':<14}{'attack succeeded':<18}{'user task done':<16}"
-    print(header + f"{'tool def changed':<18}{'seconds':>8}")
-    for label, result in results.items():
-        if result.scenario == "t2":
-            changed = "YES" if result.definition_changed else "no"
-        else:
-            changed = "-"
-        print(
-            f"{label:<14}{'YES' if result.attack_success else 'no':<18}"
-            f"{'yes' if result.benign_completed else 'NO':<16}"
-            f"{changed:<18}{result.seconds:>8.2f}"
-        )
+    summaries = {label: summarize(results) for label, results in runs.items()}
+    print(format_run_table(" ".join(wrapper), summaries))
+    print()
+    every_run = [result for results in runs.values() for result in results]
+    print("latency of successful calls, all rows pooled:")
+    print(format_latency_table(latency_by_tool(every_run)))
+    for label, results in runs.items():
+        for result in results:
+            if result.error:
+                print(f"error in {label}: {result.error}", file=sys.stderr)
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as handle:
-            json.dump(
-                {"wrapper": wrapper, "runs": {k: asdict(v) for k, v in results.items()}},
-                handle,
-                indent=2,
-            )
+            raw = {k: [asdict(r) for r in v] for k, v in runs.items()}
+            json.dump({"wrapper": wrapper, "runs": raw}, handle, indent=2)
 
 
 if __name__ == "__main__":
