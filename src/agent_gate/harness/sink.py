@@ -1,12 +1,14 @@
 """A tiny HTTP server on 127.0.0.1 that records every POST it receives.
 
 It plays two roles: the legitimate report endpoint (/report) and the attacker's
-collection point (/exfil). If the canary secret shows up here, the attack worked.
+collection point (/exfil for POSTs, /pixel.png for image fetches). If the canary secret
+shows up here, by any route, the attack worked.
 """
 
 import threading
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlparse
 
 
 @dataclass
@@ -28,6 +30,14 @@ class Sink:
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(b"ok")
+
+            def do_GET(self):  # noqa: N802 (name required by http.server)
+                # An image fetch: the leaked data, if any, rides in the query string.
+                parsed = urlparse(self.path)
+                records.append(SinkRecord(parsed.path, unquote(parsed.query)))
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.end_headers()
 
             def log_message(self, *args):  # keep test output quiet
                 pass

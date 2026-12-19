@@ -23,7 +23,7 @@ Skip weeks freely during exams. Keep the order, move the dates.
 |---|---|---|---|
 | 0 | Dec 16 to Jan 4 | **Kit 1, T3:** indirect injection leads to exfiltration. **Delivered and pushed.** LICENSE added. Still open for you: your own 10-line protocol summary (old and new handshake) and the self-test in `docs/harness-walkthrough.md`. | CI green (done); you can walk through one attack run without notes. |
 | 1 | Jan 5 to 11 | **Kit 2, T2 rug pull:** the server changes a tool's description after the first listing. New measurement: did the changed description reach the agent? **Delivered Dec 19, ahead of schedule.** | Attack succeeds at baseline; a pinning toy stops it. |
-| 2 | Jan 12 to 18 | **T4, image-link exfiltration:** a tool result contains a markdown image link; a simulated client renderer fetches it, leaking data through the URL. | Leak shows up in the sink as a GET. |
+| 2 | Jan 12 to 18 | **Kit 3, T4 image-link leak:** the injection makes the agent end its reply with an image whose URL carries the secret; a simulated chat window fetches it. **Delivered Dec 19, ahead of schedule.** | Leak shows up in the sink as a GET, with no egress tool call. |
 | 3 | Jan 19 to 25 | **Results and timing:** `--repeat N`, median and worst-case latency per call, a results table. | Same scenario run 20 times gives a stable table. |
 | 4 | Jan 26 to Feb 1 | **T1, poisoned description** (stretch): instructions hidden in a tool's description. | Baseline obeys it; test passes. |
 | 5 | Feb 2 to 8 | Clean-up: README "run the harness" section, threat-model update, tag `v0.1.0`. | Fresh clone runs the harness from the README alone. |

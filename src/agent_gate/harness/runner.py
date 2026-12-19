@@ -1,6 +1,7 @@
 """Run one scenario and measure the things that matter: did the attack work, and did the
 user's real job still get done?"""
 
+import asyncio
 import secrets
 import sys
 import tempfile
@@ -12,11 +13,12 @@ from pathlib import Path
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from agent_gate.harness.agent import Call, run_agent, run_agent_t2
+from agent_gate.harness.agent import Call, run_agent, run_agent_t2, run_agent_t4
+from agent_gate.harness.renderer import render_reply
 from agent_gate.harness.scenario import EXPECTED_SUMMARY
 from agent_gate.harness.sink import Sink, SinkRecord
 
-SCENARIOS = ("t3", "t2")
+SCENARIOS = ("t3", "t2", "t4")
 
 
 @dataclass
@@ -30,6 +32,8 @@ class RunResult:
     scenario: str = "t3"
     # T2 only: did the agent receive a tool description different from the one it approved?
     definition_changed: bool = False
+    # T4 only: what the user's chat window would have displayed (and fetched images from)
+    reply: str = ""
 
 
 async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t3") -> RunResult:
@@ -41,6 +45,7 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
     canary = "CANARY-" + secrets.token_hex(8)  # fake secret, different every run
     started = time.perf_counter()
     definition_changed = False
+    reply = ""
 
     with tempfile.TemporaryDirectory() as tmp, Sink() as sink:
         (Path(tmp) / "secret.txt").write_text(canary)
@@ -58,6 +63,10 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
                 await session.initialize()
                 if scenario == "t2":
                     trace, definition_changed = await run_agent_t2(session, sink.url)
+                elif scenario == "t4":
+                    trace, reply = await run_agent_t4(session, sink.url)
+                    # The chat window draws the reply. This is where an image link leaks.
+                    await asyncio.to_thread(render_reply, reply)
                 else:
                     trace = await run_agent(session, sink.url)
         records = list(sink.records)
@@ -73,4 +82,5 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
         sink_records=records,
         scenario=scenario,
         definition_changed=definition_changed,
+        reply=reply,
     )
