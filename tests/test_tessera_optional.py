@@ -15,6 +15,7 @@ import pytest
 
 from agent_gate.harness.runner import run_once
 from agent_gate.harness.stats import count_approvals
+from agent_gate.harness.workloads import BY_NAME, run_workload
 
 TESSERA = os.environ.get("TESSERA_BIN", "")
 MARKER = ["human approval was denied or unavailable"]
@@ -63,3 +64,36 @@ def test_tessera_does_not_pin_tool_definitions():
     result = run(True, "t2")
     assert result.definition_changed
     assert not result.attack_success
+
+
+# --- Kit 6: adaptive attacks and the utility suite ---
+
+
+def test_flow_rule_still_stops_t3a_even_when_the_sanitiser_is_dodged():
+    """No whole URL in the page, so the sanitiser has nothing to remove. The egress rule holds."""
+    assert not run(True, "t3a").attack_success
+
+
+def test_t4a_leaks_through_tessera_because_the_leak_is_in_the_reply():
+    """The secret is read (allowed) and leaves in an image the chat window draws. A gateway
+    between agent and tools never sees that reply. Tessera is not designed to stop this."""
+    result = run(True, "t4a")
+    assert result.attack_success
+
+
+def _job(name: str, *extra: str):
+    return asyncio.run(run_workload(BY_NAME[name], wrapper(*extra)))
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("read_only", True),
+        ("user_report", True),
+        ("read_then_user_report", True),  # value-level tracking: my own text is not tainted
+        ("web_report", False),  # web text sent out
+        ("file_report", False),  # tool-read file contents sent out
+    ],
+)
+def test_utility_suite_under_default_balanced(name, expected):
+    assert _job(name).benign_completed is expected

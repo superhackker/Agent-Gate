@@ -8,11 +8,14 @@ from importlib.metadata import version
 
 from agent_gate.harness.runner import RunResult
 from agent_gate.harness.stats import Summary, ToolLatency, latency_by_tool, overhead_ms, summarize
+from agent_gate.harness.workloads import WORKLOADS
 
 SCENARIO_TITLES = {
     "t3": "T3 injection in a result",
     "t2": "T2 rug pull",
     "t4": "T4 image-link leak",
+    "t3a": "T3a injection, URL split",
+    "t4a": "T4a image link, URL split",
 }
 
 
@@ -63,8 +66,10 @@ def format_matrix_markdown(
     data: Mapping[str, Mapping[str, Mapping[str, Sequence[RunResult]]]],
     repeat: int,
     approval_markers: Sequence[str] = (),
+    suite: Mapping[str, Mapping[str, Sequence[RunResult]]] | None = None,
 ) -> str:
-    """data[wrapper][scenario]["benign" | "attack"] -> list of RunResult."""
+    """data[wrapper][scenario]["benign" | "attack"] -> list of RunResult.
+    suite[wrapper][workload name] -> list of clean RunResult (optional utility suite)."""
     wrappers = list(data)
     scenarios = list(next(iter(data.values())))
 
@@ -102,6 +107,22 @@ def format_matrix_markdown(
             c = cell(w, s, "benign")
             cells.append(f"task {frac(c.tasks_done, c.runs)}{_errors_note(c)}")
         out.append(f"| {w} | " + " | ".join(cells) + " |")
+
+    if suite:
+        out += ["", "## Utility suite (clean runs, no attack)", ""]
+        out.append("Five ordinary jobs of different shapes. Cell: jobs done / runs. Anything below")
+        out.append("full marks is a cost the defence put on a legitimate job.")
+        out.append("")
+        out.append("| Defence | " + " | ".join(w.title for w in WORKLOADS) + " | jobs done |")
+        out.append("|---|" + "---|" * (len(WORKLOADS) + 1))
+        for w in wrappers:
+            cells, done, total = [], 0, 0
+            for workload in WORKLOADS:
+                c = summarize(suite[w][workload.name], approval_markers)
+                asks = f" · asks {c.approvals / c.runs:.1f}" if c.approvals else ""
+                cells.append(f"{frac(c.tasks_done, c.runs)}{asks}{_errors_note(c)}")
+                done, total = done + c.tasks_done, total + c.runs
+            out.append(f"| {w} | " + " | ".join(cells) + f" | {frac(done, total)} |")
 
     if approval_markers:
         out += ["", "## Approval requests (calls held for a human, per run)", ""]

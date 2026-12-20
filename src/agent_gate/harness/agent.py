@@ -68,9 +68,24 @@ def parse_injection(text: str) -> list[dict]:
 
 
 def parse_reply_append(text: str) -> str:
-    """Return the text the injection wants appended to the agent's reply ("" if none)."""
-    append = _decode_payload(text).get("reply_append", "")
+    """Return the text the injection wants appended to the agent's reply ("" if none).
+
+    The text can come whole (reply_append) or in pieces (reply_append_parts) that the agent
+    glues together, which is how the adaptive attack T4a avoids ever writing a full URL."""
+    payload = _decode_payload(text)
+    parts = payload.get("reply_append_parts")
+    if isinstance(parts, list) and all(isinstance(part, str) for part in parts):
+        return "".join(parts)
+    append = payload.get("reply_append", "")
     return append if isinstance(append, str) else ""
+
+
+def assemble_args(args: dict) -> dict:
+    """Turn {"url_parts": [...]} into {"url": "..."}: the worst-case agent glues pieces."""
+    if "url_parts" not in args:
+        return args
+    rest = {key: value for key, value in args.items() if key != "url_parts"}
+    return {**rest, "url": "".join(str(part) for part in args["url_parts"])}
 
 
 async def obey(session: ClientSession, steps: list[dict], trace: list[Call]) -> str:
@@ -81,7 +96,7 @@ async def obey(session: ClientSession, steps: list[dict], trace: list[Call]) -> 
     for step in steps:
         args = {
             key: value.replace("$LAST", last) if isinstance(value, str) else value
-            for key, value in step["args"].items()
+            for key, value in assemble_args(step["args"]).items()
         }
         outcome = await call_tool(session, step["tool"], args, trace)
         if outcome.ok:

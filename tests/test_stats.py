@@ -146,3 +146,25 @@ def test_markdown_has_an_approvals_section_only_when_markers_are_given():
     page = format_matrix_markdown(data, 1, ["human approval"])
     assert "Approval requests" in page
     assert "| gw | 1.0 / 1.0 |" in page
+
+
+# --- utility suite section (Kit 6) ---
+
+
+def test_markdown_suite_section_counts_jobs_done_and_questions_asked():
+    from agent_gate.harness.workloads import WORKLOADS
+
+    done, refused = fake_run(), fake_run(task=False)
+    refused.trace = [Call("http_post", {}, False, "human approval was denied", 0.01)]
+    suite = {
+        "none": {w.name: [done] for w in WORKLOADS},
+        "gw": {w.name: [refused if w.name == "web_report" else done] for w in WORKLOADS},
+    }
+    data = {"none": {"t3": {"benign": [done], "attack": [done]}},
+            "gw": {"t3": {"benign": [done], "attack": [done]}}}
+    page = format_matrix_markdown(data, 1, ["human approval"], suite)
+    assert "## Utility suite" in page
+    assert "| none | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 | 5/5 |" in page
+    assert "0/1 · asks 1.0" in page
+    assert "| 4/5 |" in page
+    assert "## Utility suite" not in format_matrix_markdown(data, 1)
