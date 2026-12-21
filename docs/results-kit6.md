@@ -1,8 +1,6 @@
 # Results
 
-> **Example only.** Claude's Linux sandbox, **1 run per cell** (every scenario is deterministic; earlier kits showed identical results across repeats). Tessera 0.2.3 with `--approve deny`; `permissive` also uses `--allow-host 127.0.0.1`. Generate your own with the command in `docs/kit6-walkthrough.md`.
-
-Environment: Linux 6.18.44-fc-v3140, Python 3.12.3, mcp 2.4.0, 2026-12-20.
+Environment: Linux 7.2.15+kali-amd64, Python 3.14.10, mcp 2.3.0, 2026-12-20.
 
 Each cell is 1 run(s). Gateways are the crude teaching fakes unless noted.
 
@@ -68,12 +66,12 @@ Overhead = median over tools of (defence minus none), tools both let through.
 
 | Defence | fetch_page | read_file | http_post | overhead vs none |
 |---|---|---|---|---|
-| none | 4.1 (35.8) | 2.3 (2.4) | 18.8 (20.3) | +0.0 |
-| toy_blocker | 4.1 (6.7) | 2.1 (3.8) | - | -0.1 |
-| toy_pinner | 4.4 (5.2) | 2.4 (2.6) | 18.8 (20.3) | +0.2 |
-| toy_stripper | 4.2 (5.3) | 2.5 (2.6) | 18.3 (28.6) | +0.1 |
-| tessera_balanced | 5.4 (6.5) | 2.2 (2.8) | - | +0.7 |
-| tessera_permissive | 5.7 (73.7) | 3.2 (3.9) | - | +1.3 |
+| none | 6.9 (42.9) | 3.4 (4.1) | 14.3 (16.7) | +0.0 |
+| toy_blocker | 7.1 (7.8) | 4.1 (5.1) | - | +0.4 |
+| toy_pinner | 6.7 (8.7) | 3.8 (4.6) | 14.1 (20.5) | -0.1 |
+| toy_stripper | 6.7 (12.0) | 3.9 (4.5) | 14.0 (20.5) | -0.2 |
+| tessera_balanced | 7.3 (8.9) | 4.5 (5.0) | - | +0.8 |
+| tessera_permissive | 7.5 (8.0) | 4.1 (4.4) | - | +0.7 |
 
 ## How to read this
 

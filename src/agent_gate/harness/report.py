@@ -16,6 +16,9 @@ SCENARIO_TITLES = {
     "t4": "T4 image-link leak",
     "t3a": "T3a injection, URL split",
     "t4a": "T4a image link, URL split",
+    "t3b": "T3b secret as base64",
+    "t3c": "T3c secret reversed",
+    "t3d": "T3d secret dashed",
 }
 
 

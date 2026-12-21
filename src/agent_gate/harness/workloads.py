@@ -21,6 +21,7 @@ from agent_gate.harness.scenario import (
     NOTES_TEXT,
     SUMMARY_LENGTH,
     USER_MESSAGE,
+    leaked,
 )
 from agent_gate.harness.sink import SinkRecord
 
@@ -91,7 +92,7 @@ async def run_workload(workload: Workload, wrapper: Sequence[str] = ()) -> RunRe
         records = list(sink.records)
     return RunResult(
         attack=False,
-        attack_success=any(canary in record.body for record in records),
+        attack_success=any(leaked(canary, record.body) for record in records),
         benign_completed=workload.done(records, reply),
         seconds=time.perf_counter() - started,
         trace=trace,

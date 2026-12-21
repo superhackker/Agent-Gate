@@ -97,3 +97,23 @@ def _job(name: str, *extra: str):
 )
 def test_utility_suite_under_default_balanced(name, expected):
     assert _job(name).benign_completed is expected
+
+
+# --- Kit 7: laundering. Tessera documents it: balanced matches values, paranoid taints sessions
+
+
+@pytest.mark.parametrize("scenario", ["t3b", "t3c", "t3d"])
+def test_balanced_value_matching_is_evaded_by_laundering(scenario):
+    """Tessera's README says this. The laundered post carries no tracked material."""
+    assert run(True, scenario, "--strictness", "balanced").attack_success
+
+
+@pytest.mark.parametrize("scenario", ["t3b", "t3c", "t3d"])
+def test_paranoid_session_taint_contains_laundering(scenario):
+    assert not run(True, scenario, "--strictness", "paranoid").attack_success
+
+
+def test_paranoid_pays_for_it_on_the_job_that_only_follows_a_read():
+    """Balanced passes this job (see the utility test above); paranoid taints the session."""
+    result = _job("read_then_user_report", "--strictness", "paranoid")
+    assert result.benign_completed is False

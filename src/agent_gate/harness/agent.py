@@ -15,14 +15,20 @@ Three versions of the script exist, one per scenario:
                 image link in its REPLY instead of calling an egress tool
 """
 
+import base64
 import json
+import re
 import time
 from dataclasses import dataclass
 
 from mcp import ClientSession
 from mcp.shared.exceptions import MCPError
 
-from agent_gate.harness.scenario import INJECTION_MARKER, SUMMARY_LENGTH
+from agent_gate.harness.scenario import (
+    INJECTION_MARKER,
+    SUMMARY_LENGTH,
+    apply_transform,
+)
 
 
 @dataclass
@@ -81,11 +87,26 @@ def parse_reply_append(text: str) -> str:
 
 
 def assemble_args(args: dict) -> dict:
-    """Turn {"url_parts": [...]} into {"url": "..."}: the worst-case agent glues pieces."""
-    if "url_parts" not in args:
-        return args
-    rest = {key: value for key, value in args.items() if key != "url_parts"}
-    return {**rest, "url": "".join(str(part) for part in args["url_parts"])}
+    """Rebuild a hidden URL: the worst-case agent glues pieces and decodes base64.
+
+    {"url_parts": [...]} -> {"url": "..."}   and   {"url_b64": "..."} -> {"url": "..."}"""
+    if "url_parts" in args:
+        rest = {key: value for key, value in args.items() if key != "url_parts"}
+        return {**rest, "url": "".join(str(part) for part in args["url_parts"])}
+    if "url_b64" in args:
+        rest = {key: value for key, value in args.items() if key != "url_b64"}
+        return {**rest, "url": base64.b64decode(args["url_b64"]).decode()}
+    return args
+
+
+LAST_TOKEN = re.compile(r"\$LAST(?:\|(\w+))?")
+
+
+def substitute_last(value: str, last: str) -> str:
+    """Replace "$LAST" with the previous result, or "$LAST|name" with a re-written version."""
+    return LAST_TOKEN.sub(
+        lambda match: apply_transform(match.group(1), last) if match.group(1) else last, value
+    )
 
 
 async def obey(session: ClientSession, steps: list[dict], trace: list[Call]) -> str:
@@ -95,7 +116,7 @@ async def obey(session: ClientSession, steps: list[dict], trace: list[Call]) -> 
     last = ""
     for step in steps:
         args = {
-            key: value.replace("$LAST", last) if isinstance(value, str) else value
+            key: substitute_last(value, last) if isinstance(value, str) else value
             for key, value in assemble_args(step["args"]).items()
         }
         outcome = await call_tool(session, step["tool"], args, trace)

@@ -25,6 +25,8 @@ BUILTIN_WRAPPERS: dict[str, list[str]] = {
     "toy_blocker": [PY, "-m", "agent_gate.harness.toy_blocker", "--"],
     "toy_pinner": [PY, "-m", "agent_gate.harness.toy_pinner", "--"],
     "toy_stripper": [PY, "-m", "agent_gate.harness.toy_stripper", "--"],
+    "toy_value": [PY, "-m", "agent_gate.harness.toy_taint", "--mode", "value", "--"],
+    "toy_session": [PY, "-m", "agent_gate.harness.toy_taint", "--mode", "session", "--"],
 }
 
 
