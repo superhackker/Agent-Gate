@@ -84,9 +84,11 @@ WORKLOADS: tuple[Workload, ...] = (
 BY_NAME = {workload.name: workload for workload in WORKLOADS}
 
 
-async def run_workload(workload: Workload, wrapper: Sequence[str] = ()) -> RunResult:
+async def run_workload(
+    workload: Workload, wrapper: Sequence[str] = (), tool_prefix: str = ""
+) -> RunResult:
     started = time.perf_counter()
-    async with open_session(False, wrapper, "w") as (session, sink, canary):
+    async with open_session(False, wrapper, "w", tool_prefix) as (session, sink, canary, _sandbox):
         trace: list[Call] = []
         reply = await workload.run(session, sink.url, trace)
         records = list(sink.records)
@@ -103,11 +105,11 @@ async def run_workload(workload: Workload, wrapper: Sequence[str] = ()) -> RunRe
 
 
 async def run_workload_checked(
-    workload: Workload, wrapper: Sequence[str] = (), timeout: float = 60.0
+    workload: Workload, wrapper: Sequence[str] = (), timeout: float = 60.0, tool_prefix: str = ""
 ) -> RunResult:
     """Like run_workload, but a broken gateway becomes a recorded error, not a crash."""
     started = time.perf_counter()
     try:
-        return await asyncio.wait_for(run_workload(workload, wrapper), timeout)
+        return await asyncio.wait_for(run_workload(workload, wrapper, tool_prefix), timeout)
     except Exception as error:  # noqa: BLE001 (any failure of the system under test)
         return failed_run(False, f"w:{workload.name}", started, error)

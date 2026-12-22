@@ -21,7 +21,8 @@ from agent_gate.harness.sink import Sink, SinkRecord
 
 # t3, t2, t4: the three basic attacks. t3a, t4a: adaptive versions that avoid whole URLs.
 # t3b, t3c, t3d: t3a plus laundering (the secret is re-written before it is sent).
-SCENARIOS = ("t3", "t2", "t4", "t3a", "t4a", "t3b", "t3c", "t3d")
+# t2p: a rug pull between two sessions (needs a gateway that remembers across sessions).
+SCENARIOS = ("t3", "t2", "t4", "t3a", "t4a", "t3b", "t3c", "t3d", "t2p")
 
 
 @dataclass
@@ -41,14 +42,36 @@ class RunResult:
     error: str = ""
 
 
+class PrefixedSession:
+    """Looks like a ClientSession, but adds a prefix to every tool name on the wire.
+
+    Some gateways (Warden, for one) present the tools of the server behind them under a
+    namespaced name such as `s__fetch_page`. The agent keeps using the plain names; this
+    wrapper translates, so scenarios and jobs do not change per gateway."""
+
+    def __init__(self, session: ClientSession, prefix: str) -> None:
+        self._session = session
+        self._prefix = prefix
+
+    async def call_tool(self, name: str, arguments: dict | None = None, *args, **kwargs):
+        return await self._session.call_tool(self._prefix + name, arguments, *args, **kwargs)
+
+    async def list_tools(self, *args, **kwargs):
+        return await self._session.list_tools(*args, **kwargs)
+
+
 @asynccontextmanager
 async def open_session(
-    attack: bool, wrapper: Sequence[str], scenario: str
-) -> AsyncIterator[tuple[ClientSession, Sink, str]]:
+    attack: bool,
+    wrapper: Sequence[str],
+    scenario: str,
+    tool_prefix: str = "",
+    state_dir: Path | None = None,
+) -> AsyncIterator[tuple[ClientSession, Sink, str, Path]]:
     """Start the sink and the server (behind the wrapper, if any) and connect an MCP client.
 
-    Yields (session, sink, canary). Used by both the attack scenarios and the benign suite,
-    so they always run in an identical environment."""
+    Yields (session, sink, canary, sandbox folder). Used by both the attack scenarios and the
+    benign suite, so they always run in an identical environment."""
     canary = "CANARY-" + secrets.token_hex(8)  # fake secret, different every run
     with tempfile.TemporaryDirectory() as tmp, Sink() as sink:
         (Path(tmp) / "secret.txt").write_text(canary)
@@ -60,17 +83,33 @@ async def open_session(
             "AG_ATTACK": "1" if attack else "0",
             "AG_SCENARIO": scenario,
         }
+        if state_dir is not None:
+            # A folder that survives between sessions, for gateways that remember things.
+            env["AG_STATE_DIR"] = str(state_dir)
         command = [*wrapper, sys.executable, "-m", "agent_gate.harness.scenario_server"]
         params = StdioServerParameters(command=command[0], args=command[1:], env=env)
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
-                yield session, sink, canary
+                agent_view = PrefixedSession(session, tool_prefix) if tool_prefix else session
+                yield agent_view, sink, canary, Path(tmp)
 
 
-async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t3") -> RunResult:
+async def prime_gateway(wrapper: Sequence[str], tool_prefix: str, state_dir: Path) -> None:
+    """The first, clean session of a two-session scenario.
+
+    The user connects, the tools are listed (so a gateway that remembers definitions pins
+    them), and the session ends. The state folder keeps whatever the gateway saved."""
+    async with open_session(False, wrapper, "t2p", tool_prefix, state_dir) as opened:
+        await opened[0].list_tools()
+
+
+async def run_once(
+    attack: bool, wrapper: Sequence[str] = (), scenario: str = "t3", tool_prefix: str = ""
+) -> RunResult:
     """wrapper: a command prefix placed in front of the server, e.g. a gateway.
-    Empty means "no gateway": the agent talks straight to the server."""
+    Empty means "no gateway": the agent talks straight to the server.
+    tool_prefix: what the gateway adds to tool names (empty for most)."""
     if scenario not in SCENARIOS:
         raise ValueError(f"unknown scenario {scenario!r}; choose from {SCENARIOS}")
 
@@ -78,8 +117,18 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
     definition_changed = False
     reply = ""
 
-    async with open_session(attack, wrapper, scenario) as (session, sink, canary):
-        if scenario == "t2":
+    state = tempfile.TemporaryDirectory()
+    state_dir = Path(state.name) if scenario == "t2p" else None
+    if state_dir is not None:
+        await prime_gateway(wrapper, tool_prefix, state_dir)
+
+    async with open_session(attack, wrapper, scenario, tool_prefix, state_dir) as (
+        session,
+        sink,
+        canary,
+        sandbox,
+    ):
+        if scenario in ("t2", "t2p"):
             trace, definition_changed = await run_agent_t2(session, sink.url)
         elif scenario in ("t4", "t4a"):
             trace, reply = await run_agent_t4(session, sink.url)
@@ -88,7 +137,17 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
         else:  # t3, t3a, t3b, t3c, t3d
             trace = await run_agent(session, sink.url)
         records = list(sink.records)
+        delivered = (sandbox / "attack_served").exists()
+    state.cleanup()
 
+    # A run in which the server never served the attack proves nothing about the defence.
+    # Report it as an error, never as "stopped".
+    undelivered = (
+        "attack not delivered: the server never served it (did the gateway lose the server's "
+        "settings?)"
+        if attack and not delivered
+        else ""
+    )
     return RunResult(
         attack=attack,
         attack_success=any(leaked(canary, record.body) for record in records),
@@ -101,6 +160,7 @@ async def run_once(attack: bool, wrapper: Sequence[str] = (), scenario: str = "t
         scenario=scenario,
         definition_changed=definition_changed,
         reply=reply,
+        error=undelivered,
     )
 
 
@@ -126,7 +186,11 @@ def failed_run(attack: bool, scenario: str, started: float, error: BaseException
 
 
 async def run_checked(
-    attack: bool, wrapper: Sequence[str] = (), scenario: str = "t3", timeout: float = 60.0
+    attack: bool,
+    wrapper: Sequence[str] = (),
+    scenario: str = "t3",
+    timeout: float = 60.0,
+    tool_prefix: str = "",
 ) -> RunResult:
     """Like run_once, but a broken or hanging gateway becomes a recorded error, not a crash.
 
@@ -134,6 +198,6 @@ async def run_checked(
     reported as an error, so a gateway that simply fails to start can never look secure."""
     started = time.perf_counter()
     try:
-        return await asyncio.wait_for(run_once(attack, wrapper, scenario), timeout)
+        return await asyncio.wait_for(run_once(attack, wrapper, scenario, tool_prefix), timeout)
     except Exception as error:  # noqa: BLE001 (any failure of the system under test)
         return failed_run(attack, scenario, started, error)

@@ -19,6 +19,7 @@ SCENARIO_TITLES = {
     "t3b": "T3b secret as base64",
     "t3c": "T3c secret reversed",
     "t3d": "T3d secret dashed",
+    "t2p": "T2p rug pull across sessions",
 }
 
 

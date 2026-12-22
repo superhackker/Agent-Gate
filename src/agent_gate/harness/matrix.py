@@ -36,7 +36,9 @@ async def run_matrix(
     repeat: int = 5,
     timeout: float = 60.0,
     progress: bool = False,
+    prefixes: dict[str, str] | None = None,
 ) -> dict[str, dict[str, dict[str, list[RunResult]]]]:
+    prefixes = prefixes or {}
     data: dict[str, dict[str, dict[str, list[RunResult]]]] = {}
     for name, wrapper in wrappers.items():
         data[name] = {}
@@ -44,7 +46,9 @@ async def run_matrix(
             data[name][scenario] = {"benign": [], "attack": []}
             for kind, attack in (("benign", False), ("attack", True)):
                 for _ in range(repeat):
-                    result = await run_checked(attack, wrapper, scenario, timeout)
+                    result = await run_checked(
+                        attack, wrapper, scenario, timeout, prefixes.get(name, "")
+                    )
                     data[name][scenario][kind].append(result)
                 if progress:
                     print(f"done: {name} {scenario} {kind} x{repeat}", file=sys.stderr)
@@ -56,14 +60,17 @@ async def run_suite(
     repeat: int = 5,
     timeout: float = 60.0,
     progress: bool = False,
+    prefixes: dict[str, str] | None = None,
 ) -> dict[str, dict[str, list[RunResult]]]:
     """The benign utility suite: suite[wrapper][workload name] -> list of clean runs."""
+    prefixes = prefixes or {}
     suite: dict[str, dict[str, list[RunResult]]] = {}
     for name, wrapper in wrappers.items():
         suite[name] = {}
         for workload in WORKLOADS:
             suite[name][workload.name] = [
-                await run_workload_checked(workload, wrapper, timeout) for _ in range(repeat)
+                await run_workload_checked(workload, wrapper, timeout, prefixes.get(name, ""))
+                for _ in range(repeat)
             ]
         if progress:
             print(f"done: {name} suite x{repeat}", file=sys.stderr)
@@ -76,6 +83,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds per run")
     parser.add_argument("--add", action="append", default=[], metavar='NAME="COMMAND ..."')
     parser.add_argument("--no-toys", action="store_true", help="baseline plus --add only")
+    parser.add_argument(
+        "--tool-prefix",
+        action="append",
+        default=[],
+        metavar="NAME=PREFIX",
+        help="a gateway that renames tools, e.g. warden=s__ (repeatable)",
+    )
     parser.add_argument(
         "--scenarios",
         default=",".join(SCENARIOS),
@@ -102,17 +116,26 @@ def main(argv: list[str] | None = None) -> None:
             parser.error(f'--add needs NAME="COMMAND ..." (got {item!r})')
         wrappers[name] = shlex.split(command)
 
+    prefixes = {}
+    for item in args.tool_prefix:
+        name, sep, prefix = item.partition("=")
+        if not sep or name not in wrappers:
+            parser.error(f"--tool-prefix needs NAME=PREFIX for an --add name (got {item!r})")
+        prefixes[name] = prefix
+
     scenarios = tuple(name.strip() for name in args.scenarios.split(",") if name.strip())
     unknown = [name for name in scenarios if name not in SCENARIOS]
     if unknown:
         parser.error(f"unknown scenario(s) {unknown}; choose from {list(SCENARIOS)}")
 
     data = asyncio.run(
-        run_matrix(wrappers, scenarios, args.repeat, args.timeout, progress=True)
+        run_matrix(wrappers, scenarios, args.repeat, args.timeout, True, prefixes)
     )
     suite = None
     if not args.no_suite:
-        suite = asyncio.run(run_suite(wrappers, args.repeat, args.timeout, progress=True))
+        suite = asyncio.run(
+            run_suite(wrappers, args.repeat, args.timeout, True, prefixes)
+        )
     markdown = format_matrix_markdown(data, args.repeat, args.approval_marker, suite)
     print(markdown)
     if args.md:

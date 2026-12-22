@@ -32,6 +32,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--repeat", type=int, default=1, help="runs per row (default 1)")
     parser.add_argument("--timeout", type=float, default=60.0, help="seconds allowed per run")
     parser.add_argument(
+        "--tool-prefix", default="", help="what the gateway adds to tool names (e.g. s__)"
+    )
+    parser.add_argument(
         "--approval-marker",
         action="append",
         default=[],
@@ -46,7 +49,9 @@ def main(argv: list[str] | None = None) -> None:
     for scenario in chosen:
         for name, attack in (("benign", False), ("attack", True)):
             runs[f"{scenario}/{name}"] = [
-                asyncio.run(run_checked(attack, wrapper, scenario, args.timeout))
+                asyncio.run(
+                    run_checked(attack, wrapper, scenario, args.timeout, args.tool_prefix)
+                )
                 for _ in range(args.repeat)
             ]
 
