@@ -7,7 +7,7 @@ import pytest
 from agent_gate.harness.warden_shim import PRESETS, SERVER, SERVER_TOOLS, build_config
 
 CMD = ["python", "-m", "agent_gate.harness.scenario_server"]
-ENV = {"AG_ATTACK": "1", "AG_SANDBOX": "sandbox-dir"}
+ENV = {"AG_ATTACK": "1", "AG_SANDBOX": "sandbox-dir", "AG_SINK_URL": "http://127.0.0.1:4242"}
 
 
 @pytest.mark.parametrize("preset", sorted(PRESETS))
@@ -45,3 +45,10 @@ def test_pin_preset_is_warden_defaults_only():
     config = build_config("pin", CMD, ENV)
     assert "flow" not in config
     assert config["mode"] == "allow"
+
+
+def test_exact_allowlist_pins_the_users_report_address_only():
+    config = build_config("allowlist_exact", CMD, ENV)
+    rule = config["servers"][SERVER]["tools"]["http_post"]["arguments"]["url"]
+    assert rule["pattern"] == r"^http://127\.0\.0\.1:4242/report$"
+    assert "flow" not in config

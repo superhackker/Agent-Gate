@@ -85,3 +85,20 @@ def test_operator_tagging_decides_what_session_taint_costs():
     """flow_web tags only the web tool as a source; flow_all also tags file reads."""
     assert job("flow_web", "file_report").benign_completed
     assert not job("flow_all", "file_report").benign_completed
+
+
+# --- Kit 9: exfiltration through the allowed host ---
+
+
+def test_a_host_level_allowlist_does_not_stop_t3e():
+    assert attack("allowlist", "t3e").attack_success
+
+
+def test_an_exact_address_allowlist_stops_t3e_and_costs_no_job():
+    assert not attack("allowlist_exact", "t3e").attack_success
+    for name in BY_NAME:
+        assert job("allowlist_exact", name).benign_completed, name
+
+
+def test_session_taint_also_stops_t3e():
+    assert not attack("flow_web", "t3e").attack_success

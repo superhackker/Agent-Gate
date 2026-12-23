@@ -117,3 +117,13 @@ def test_paranoid_pays_for_it_on_the_job_that_only_follows_a_read():
     """Balanced passes this job (see the utility test above); paranoid taints the session."""
     result = _job("read_then_user_report", "--strictness", "paranoid")
     assert result.benign_completed is False
+
+
+# --- Kit 9: exfiltration through the allowed host ---
+
+
+def test_t3e_is_stopped_by_policy_even_when_the_host_is_allowed():
+    """With --allow-host the URL survives the sanitiser, so it is the egress rule that stops
+    it: the ledger says both the address and the body carry untrusted material."""
+    result = run(True, "t3e", "--strictness", "balanced", "--allow-host", "127.0.0.1")
+    assert not result.attack_success

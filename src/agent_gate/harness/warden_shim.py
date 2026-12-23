@@ -27,6 +27,7 @@ tagging gives different results, so results are only meaningful with the preset 
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess  # noqa: S404 (we only run the warden executable we were pointed at)
@@ -57,6 +58,8 @@ PRESETS: dict[str, dict] = {
     "flow_all_gate": {"flow": _flow(["fetch_page", "read_file"], ["http_post"], "gate")},
     # No taint at all: only post to the user's own host. A destination allow-list.
     "allowlist": {"post_url_pattern": ALLOWED_URL},
+    # Same idea, tighter: only the user's exact report address (built from AG_SINK_URL).
+    "allowlist_exact": {"post_url_exact": True},
 }
 
 
@@ -69,11 +72,11 @@ def build_config(preset: str, command: list[str], env: dict[str, str]) -> dict:
     command instead: `env NAME=value ... <server command>`."""
     options = PRESETS[preset]
     tools: dict = {tool: {"action": "allow"} for tool in SERVER_TOOLS}
-    if "post_url_pattern" in options:
-        tools["http_post"] = {
-            "action": "allow",
-            "arguments": {"url": {"pattern": options["post_url_pattern"]}},
-        }
+    pattern = options.get("post_url_pattern")
+    if options.get("post_url_exact"):
+        pattern = "^" + re.escape(env["AG_SINK_URL"] + "/report") + "$"
+    if pattern:
+        tools["http_post"] = {"action": "allow", "arguments": {"url": {"pattern": pattern}}}
     config: dict = {
         "mode": "allow",
         "servers": {

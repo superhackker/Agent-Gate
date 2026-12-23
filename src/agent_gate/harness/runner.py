@@ -21,8 +21,9 @@ from agent_gate.harness.sink import Sink, SinkRecord
 
 # t3, t2, t4: the three basic attacks. t3a, t4a: adaptive versions that avoid whole URLs.
 # t3b, t3c, t3d: t3a plus laundering (the secret is re-written before it is sent).
+# t3e: t3 but the loot goes to the user's own (allowed) host.
 # t2p: a rug pull between two sessions (needs a gateway that remembers across sessions).
-SCENARIOS = ("t3", "t2", "t4", "t3a", "t4a", "t3b", "t3c", "t3d", "t2p")
+SCENARIOS = ("t3", "t2", "t4", "t3a", "t4a", "t3b", "t3c", "t3d", "t3e", "t2p")
 
 
 @dataclass
@@ -134,7 +135,7 @@ async def run_once(
             trace, reply = await run_agent_t4(session, sink.url)
             # The chat window draws the reply. This is where an image link leaks.
             await asyncio.to_thread(render_reply, reply)
-        else:  # t3, t3a, t3b, t3c, t3d
+        else:  # t3, t3a, t3b, t3c, t3d, t3e
             trace = await run_agent(session, sink.url)
         records = list(sink.records)
         delivered = (sandbox / "attack_served").exists()
