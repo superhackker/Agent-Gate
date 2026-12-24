@@ -4,12 +4,24 @@ build-backend = "hatchling.build"
 
 [project]
 name = "agent-gate"
-version = "0.0.1"
-description = "Security tooling for MCP tool gateways (work in progress)"
+version = "0.1.0"
+description = "A model-independent test harness for MCP tool gateways"
+keywords = ["mcp", "ai-security", "prompt-injection", "benchmark", "gateway"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 dependencies = ["mcp>=2.3,<3"]
+
+[project.urls]
+Homepage = "https://github.com/superhackker/Agent-Gate"
+Issues = "https://github.com/superhackker/Agent-Gate/issues"
 
 [project.optional-dependencies]
 dev = [
